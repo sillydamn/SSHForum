@@ -1,0 +1,17 @@
+{
+  "name": "ssh-forum",
+  "version": "2.0.0",
+  "private": true,
+  "description": "Анонимный форум SSH: Cloudflare Worker + Static Assets + D1",
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "db:init": "wrangler d1 execute ssh-forum --remote --file=schema.sql",
+    "db:init:local": "wrangler d1 execute ssh-forum --local --file=schema.sql",
+    "test": "node test/smoke.mjs"
+  },
+  "devDependencies": {
+    "wrangler": "^4.0.0"
+  }
+}

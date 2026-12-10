@@ -1,0 +1,21 @@
+name = "sshforum"
+main = "src/worker.js"
+compatibility_date = "2025-01-01"
+compatibility_flags = ["nodejs_compat"]
+
+# Статика из public/. /api/* всегда идёт в код воркера.
+[assets]
+directory = "./public"
+binding = "ASSETS"
+run_worker_first = ["/api/*"]
+
+# Публичные значения. Секреты (OWNER_PASSWORD, ADMIN_KEY, TURNSTILE_SECRET)
+# задаются в дашборде (Settings → Variables and Secrets) или в .dev.vars для локальной работы.
+[vars]
+OWNER_LOGIN = "owner"
+TURNSTILE_SITE_KEY = ""
+
+[[d1_databases]]
+binding = "DB"
+database_name = "ssh-forum"
+database_id = "ЗАМЕНИТЕ_НА_ID_ИЗ_wrangler_d1_create"

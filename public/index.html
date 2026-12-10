@@ -1,0 +1,689 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SSH — Анонимный форум</title>
+<script>
+(function(){
+  var t = localStorage.getItem('ssh.theme') ||
+    (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+  document.documentElement.dataset.theme = t;
+})();
+</script>
+<style>
+:root{
+  --bg:#f3f3f1; --panel:#fafaf8; --line:#d8d8d2; --text:#2b2b29; --muted:#7a7a72;
+  --accent:#4b6b7a; --hover:#e9e9e4; --input:#ffffff; --danger:#9a4b4b;
+  color-scheme:light;
+}
+:root[data-theme="dark"]{
+  --bg:#1b1c1e; --panel:#222326; --line:#34363a; --text:#d4d4cf; --muted:#8a8c90;
+  --accent:#8fb0bf; --hover:#2a2c30; --input:#17181a; --danger:#c58080;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);
+  font:15px/1.55 -apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+a{color:var(--accent);text-decoration:none}
+a:hover{text-decoration:underline}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer;background:var(--panel);border:1px solid var(--line);border-radius:4px;padding:6px 12px}
+button:hover{background:var(--hover)}
+button.primary{border-color:var(--accent);color:var(--accent)}
+input,select,textarea{background:var(--input);border:1px solid var(--line);border-radius:4px;padding:7px 9px;width:100%}
+textarea{min-height:110px;resize:vertical}
+select{width:auto;min-width:160px}
+label{display:block;margin:12px 0 4px;color:var(--muted);font-size:13px}
+h1{font-size:20px;font-weight:600;margin:0 0 14px}
+h3{font-size:16px;margin:14px 0 6px}
+.muted{color:var(--muted)}
+.err{color:var(--danger);min-height:1.2em;margin-top:8px;font-size:14px}
+.notice{border:1px solid var(--line);padding:8px 12px;border-radius:4px;margin-bottom:12px;color:var(--muted)}
+.hint{font-size:13px;margin:6px 0 0}
+.hp{position:absolute;left:-9999px;width:1px;height:1px;opacity:0}
+
+header{position:sticky;top:0;z-index:10;display:flex;align-items:center;gap:14px;padding:9px 18px;
+  background:var(--panel);border-bottom:1px solid var(--line);flex-wrap:wrap}
+.logo{color:var(--text);display:flex;align-items:center;gap:8px;font-weight:600;letter-spacing:.08em}
+.logo:hover{text-decoration:none}
+.logo small{font-weight:400;letter-spacing:0;color:var(--muted);font-size:12px}
+svg{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;flex-shrink:0}
+nav.tabs{display:flex;gap:2px;margin-left:auto;flex-wrap:wrap}
+nav.tabs a,.mtabs a{padding:6px 10px;border-radius:4px;color:var(--text)}
+nav.tabs a:hover,.mtabs a:hover{background:var(--hover);text-decoration:none}
+nav.tabs a.active,.mtabs a.active{color:var(--accent);background:var(--hover)}
+.mtabs{display:flex;gap:2px;flex-wrap:wrap;margin-bottom:14px}
+
+.layout{display:flex;min-height:calc(100vh - 54px)}
+aside{width:220px;flex-shrink:0;border-right:1px solid var(--line);background:var(--panel);padding:12px 8px}
+aside a{display:flex;align-items:center;gap:10px;padding:7px 10px;border-radius:4px;color:var(--text)}
+aside a:hover{background:var(--hover);text-decoration:none}
+aside a.active{color:var(--accent);background:var(--hover)}
+main{flex:1;min-width:0;max-width:900px;padding:22px 26px}
+
+.head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px}
+.head h1{margin:0}
+.row{display:block;padding:11px 2px;border-bottom:1px solid var(--line);color:var(--text)}
+.row:hover{text-decoration:none;background:var(--hover)}
+.rt{font-weight:500}
+.meta{color:var(--muted);font-size:13px;margin-top:2px}
+.empty{padding:40px 0;text-align:center;color:var(--muted)}
+.empty button{margin-top:10px}
+.thread{margin:14px 0 22px}
+.body{white-space:pre-wrap;word-break:break-word;margin-top:8px}
+.reply{padding:12px 0;border-top:1px solid var(--line)}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:16px;margin-top:14px}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.actions{display:flex;gap:8px;justify-content:flex-end;margin-top:12px;flex-wrap:wrap}
+.rules li{margin-bottom:8px}
+.rules{padding-left:20px}
+.mini{font-size:13px;padding:3px 8px}
+
+dialog{background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:6px;width:min(540px,92vw);padding:0}
+dialog::backdrop{background:rgba(0,0,0,.45)}
+dialog form{padding:20px}
+dialog h2{margin:0 0 6px;font-size:18px}
+
+@media (max-width:720px){
+  .layout{flex-direction:column}
+  aside{width:auto;border-right:0;border-bottom:1px solid var(--line);display:flex;overflow-x:auto;gap:2px;padding:6px}
+  aside a{white-space:nowrap;padding:6px 8px}
+  .grid2{grid-template-columns:1fr}
+  main{padding:16px}
+}
+</style>
+</head>
+<body>
+<header>
+  <a class="logo" href="#/s/b">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M6 9l3 3-3 3M12 15h6"/></svg>
+    SSH <small>Анонимный форум</small>
+  </a>
+  <nav class="tabs">
+    <a href="#/s/b" data-tab="sections">Разделы</a>
+    <a href="#/fresh" data-tab="fresh">Свежее</a>
+    <a href="#/profile" data-tab="profile">Профиль</a>
+    <a href="#/search" data-tab="search">Поиск</a>
+  </nav>
+  <button class="primary" data-act="new">+ Новая тема</button>
+  <button data-act="theme" title="Светлая / тёмная тема">Тема</button>
+</header>
+
+<div class="layout">
+  <aside></aside>
+  <main id="app"></main>
+</div>
+<dialog id="dlg"></dialog>
+
+<script>
+(() => {
+'use strict';
+
+const SECTIONS = [
+  { id: 'rules',   name: 'Правила',            icon: 'doc' },
+  { id: 'popular', name: 'Популярное',         icon: 'star' },
+  { id: 'b',       name: '/b/ Общение',        icon: 'chat' },
+  { id: 'tech',    name: '/tech/ Технологии',  icon: 'chip' },
+  { id: 'sec',     name: '/sec/ Безопасность', icon: 'shield' },
+  { id: 'crypto',  name: '/crypto/ Крипта',    icon: 'coin' },
+];
+const BOARDS = SECTIONS.filter(s => !['rules', 'popular'].includes(s.id));
+const BOARD_NAME = Object.fromEntries(SECTIONS.map(s => [s.id, s.name]));
+const ICONS = {
+  doc:    '<path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4M9 12h6M9 16h6"/>',
+  star:   '<path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z"/>',
+  chat:   '<path d="M4 5h16v11H9l-5 4z"/>',
+  chip:   '<rect x="7" y="7" width="10" height="10"/><path d="M10 3v4M14 3v4M10 17v4M14 17v4M3 10h4M3 14h4M17 10h4M17 14h4"/>',
+  shield: '<path d="M12 3l7 3v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6z"/>',
+  coin:   '<circle cx="12" cy="12" r="8"/><path d="M14.5 9.5a2.5 2.5 0 00-5 1c0 2.5 5 1.5 5 4a2.5 2.5 0 01-5 0"/>',
+};
+const SORTS = [['new', 'Сначала новые'], ['old', 'Сначала старые'], ['replies', 'По числу ответов'], ['activity', 'По активности']];
+const STATUS = { ok: '', queued: 'на проверке', hidden: 'скрыто модератором' };
+const MOD_TABS = [['queue', 'Очередь'], ['reports', 'Жалобы'], ['whitelist', 'Whitelist'], ['appeals', 'Обжалования'], ['audit', 'Журнал'], ['users', 'Пользователи']];
+const HP = '<input class="hp" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">';
+
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const fmt = t => new Date(t).toLocaleString('ru-RU', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+const until = ts => ts > 253402000000000 ? 'навсегда' : ts > Date.now() ? fmt(ts) : '—';
+const svg = n => `<svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[n]}</svg>`;
+
+let me = { login: null };
+let siteKey = null;
+let adminKey = '';
+let sort = null;
+let flash = '';
+let editing = null;
+let routeSeq = 0;
+
+/* ---------- сеть ---------- */
+async function api(method, url, body, opts = {}) {
+  const send = async b => {
+    const headers = {};
+    if (b !== undefined) headers['Content-Type'] = 'application/json';
+    if (opts.admin) headers['X-Admin-Key'] = adminKey;
+    const res = await fetch('/api' + url, {
+      method, credentials: 'same-origin', headers,
+      body: b !== undefined ? JSON.stringify(b) : undefined,
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      const e = new Error(data.error || `Ошибка ${res.status}`);
+      e.code = data.code;
+      throw e;
+    }
+    return data;
+  };
+  try {
+    return await send(body);
+  } catch (e) {
+    // Сервер просит капчу: показываем виджет и повторяем тот же запрос с токеном.
+    if (e.code === 'captcha' && siteKey && body !== undefined) {
+      const captcha = await askCaptcha();
+      return send({ ...body, captcha });
+    }
+    throw e;
+  }
+}
+
+function askCaptcha() {
+  return new Promise(resolve => {
+    const host = $('#dlg').open ? $('#dlg') : $('#app');
+    const box = document.createElement('div');
+    box.className = 'card';
+    box.innerHTML = '<p class="muted">Подтвердите, что вы не бот. Форма отправится автоматически.</p><div></div>';
+    host.prepend(box);
+    window.turnstile.render(box.lastChild, {
+      sitekey: siteKey,
+      callback: token => { box.remove(); resolve(token); },
+    });
+  });
+}
+
+async function initConfig() {
+  try {
+    const cfg = await api('GET', '/config');
+    siteKey = cfg.turnstileSiteKey;
+    if (siteKey) {
+      await new Promise((res, rej) => {
+        const s = document.createElement('script');
+        s.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js';
+        s.onload = res; s.onerror = rej;
+        document.head.append(s);
+      });
+    }
+  } catch { /* конфиг недоступен: работаем без капчи */ }
+}
+
+/* ---------- роутер ---------- */
+function parseRoute() {
+  const p = location.hash.replace(/^#\/?/, '').split('/').map(decodeURIComponent);
+  return { name: p[0] || '', arg: p[1] || '', arg2: p[2] || '' };
+}
+
+const rowHTML = t => `<a class="row" href="#/t/${esc(t.id)}">
+  <div class="rt">${esc(t.title)}</div>
+  <div class="meta">${esc(BOARD_NAME[t.section] || t.section)} · ${esc(t.author)} · ${fmt(t.created)} · ответов: ${t.replies}</div>
+</a>`;
+
+const sortSelect = cur => `<select data-sort aria-label="Сортировка">${SORTS.map(([k, v]) =>
+  `<option value="${k}" ${k === cur ? 'selected' : ''}>${v}</option>`).join('')}</select>`;
+
+const authorSelect = () => `<label>Автор</label>
+  <select name="as_nick">
+    <option value="">Анонимно</option>
+    ${me.nick ? `<option value="1">${esc(me.nick)}</option>` : ''}
+  </select>
+  ${me.nick ? '' : '<p class="muted hint">Чтобы писать от ника, займите его в профиле.</p>'}`;
+
+async function viewList(title, section, defSort) {
+  const cur = sort || defSort;
+  const q = new URLSearchParams({ sort: cur });
+  if (section) q.set('section', section);
+  const items = await api('GET', `/threads?${q}`);
+  const body = items.length
+    ? items.map(rowHTML).join('')
+    : `<div class="empty"><p>Тем пока нет.</p><button class="primary" data-act="new">+ Создать первую тему</button></div>`;
+  return `<div class="head"><h1>${title}</h1>${sortSelect(cur)}</div>${body}`;
+}
+
+function viewRules() {
+  return `<h1>Правила</h1>
+<ol class="rules">
+  <li>Уважайте собеседников. Травля, оскорбления и угрозы здесь не место.</li>
+  <li>Не публикуйте чужие персональные данные: адреса, телефоны, документы.</li>
+  <li>Не выкладывайте вредоносный код и инструкции для атак на системы без разрешения владельцев.</li>
+  <li>Ссылки запрещены по умолчанию. Чтобы публиковать их, подайте заявку в Whitelist в профиле.</li>
+  <li>Один тред — одна тема. Сначала поищите существующее обсуждение.</li>
+  <li>Анонимность скрывает ник, но не отменяет правил. Модераторы видят авторов.</li>
+</ol>`;
+}
+
+function postBody(p, kind) {
+  if (editing === `${kind}:${p.id}`) {
+    return `<form id="editForm" data-kind="${kind}" data-id="${esc(p.id)}">
+      ${kind === 'thread' ? `<label>Заголовок</label><input name="title" maxlength="120" value="${esc(p.title)}">` : ''}
+      <label>Текст</label>
+      <textarea name="body" maxlength="${kind === 'thread' ? 10000 : 5000}">${esc(p.body)}</textarea>
+      <div class="err"></div>
+      <div class="actions"><button type="button" data-act="cancel-edit">Отмена</button>
+        <button class="primary" type="submit">Сохранить</button></div>
+    </form>`;
+  }
+  const acts = p.mine
+    ? `<button class="mini" data-act="edit" data-kind="${kind}" data-id="${esc(p.id)}">Изменить</button>
+       <button class="mini" data-act="del" data-kind="${kind}" data-id="${esc(p.id)}">Удалить</button>`
+    : me.login ? `<button class="mini" data-act="report" data-kind="${kind}" data-id="${esc(p.id)}">Жалоба</button>` : '';
+  return `<div class="body">${esc(p.body)}</div><div class="actions">${acts}</div>`;
+}
+
+async function viewThread(id) {
+  const { thread: t, replies } = await api('GET', `/threads/${encodeURIComponent(id)}`);
+  const status = STATUS[t.status] ? `<p class="notice">Тема ${STATUS[t.status]}.</p>` : '';
+  return `<a href="#/s/${esc(t.section)}">← ${esc(BOARD_NAME[t.section])}</a>${status}
+  <article class="thread">
+    <h1>${esc(t.title)}</h1>
+    <div class="meta">${esc(t.author)} · ${fmt(t.created)}${t.edited ? ' · изменено' : ''}</div>
+    ${postBody(t, 'thread')}
+  </article>
+  <h3>Ответы (${replies.length})</h3>
+  ${replies.map(r => `<div class="reply">
+    <div class="meta">${esc(r.author)} · ${fmt(r.created)}${r.edited ? ' · изменено' : ''}${STATUS[r.status] ? ' · ' + STATUS[r.status] : ''}</div>
+    ${postBody(r, 'reply')}
+  </div>`).join('') || '<p class="muted">Ответов пока нет.</p>'}
+  ${me.login ? `<form id="replyForm" class="card" data-tid="${esc(t.id)}">
+      <label>Ваш ответ</label>
+      <textarea name="body" maxlength="5000" required></textarea>
+      ${HP}${authorSelect()}
+      <div class="err"></div>
+      <div class="actions"><button class="primary" type="submit">Ответить</button></div>
+    </form>` : '<p class="muted"><a href="#/profile">Войдите</a>, чтобы ответить.</p>'}`;
+}
+
+async function viewSearch() {
+  return `<h1>Поиск</h1>
+  <input id="q" type="search" placeholder="Заголовок, текст или ответы">
+  <div id="res" style="margin-top:14px"><p class="muted">Введите запрос.</p></div>`;
+}
+
+async function searchResults(q) {
+  const el = $('#res');
+  if (!el) return;
+  if (!q.trim()) { el.innerHTML = '<p class="muted">Введите запрос.</p>'; return; }
+  const items = await api('GET', `/threads?${new URLSearchParams({ q, sort: sort || 'new' })}`);
+  el.innerHTML = `<div class="head"><span class="muted">Найдено: ${items.length}</span>${sortSelect(sort || 'new')}</div>`
+    + (items.map(rowHTML).join('') || '<p class="muted">Ничего не найдено.</p>');
+}
+
+function viewLoginRegister() {
+  return `<h1>Профиль</h1>
+  <div class="grid2">
+    <form id="loginForm" class="card">
+      <h3>Вход</h3>
+      <label>Логин</label><input name="login" autocomplete="username" required>
+      <label>Пароль</label><input type="password" name="password" autocomplete="current-password" required>
+      ${HP}<div class="err"></div>
+      <div class="actions"><button class="primary" type="submit">Войти</button></div>
+    </form>
+    <form id="regForm" class="card">
+      <h3>Регистрация</h3>
+      <label>Логин (A–Z, 0–9, _; 3–20)</label><input name="login" autocomplete="username" required>
+      <label>Пароль (от 8 символов)</label><input type="password" name="password" autocomplete="new-password" required>
+      <label>Повторите пароль</label><input type="password" name="password2" autocomplete="new-password" required>
+      ${HP}<div class="err"></div>
+      <div class="actions"><button class="primary" type="submit">Создать аккаунт</button></div>
+    </form>
+  </div>`;
+}
+
+async function viewProfile() {
+  if (!me.login) return viewLoginRegister();
+  const [act, wl] = await Promise.all([api('GET', '/me/activity'), api('GET', '/whitelist/me')]);
+
+  const sanctionRefs = act.sanctions.map(s => `<option value="sanction:${s.id}">Санкция: ${esc(s.kind)} — ${esc(s.reason)}</option>`);
+  const hiddenRefs = [
+    ...act.threads.filter(t => t.status !== 'ok').map(t => `<option value="post:thread:${esc(t.id)}">Тема «${esc(t.title)}» (${STATUS[t.status]})</option>`),
+    ...act.replies.filter(r => r.status !== 'ok').map(r => `<option value="post:reply:${esc(r.id)}">Ответ (${STATUS[r.status]})</option>`),
+  ];
+  const appealOpts = [...sanctionRefs, ...hiddenRefs];
+
+  let wlBlock;
+  if (wl.links_allowed) wlBlock = '<p>Публикация ссылок разрешена.</p>';
+  else if (wl.request?.status === 'pending') wlBlock = '<p class="muted">Заявка на рассмотрении.</p>';
+  else wlBlock = `${wl.request?.status === 'rejected' ? '<p class="muted">Последняя заявка отклонена. Можно подать новую.</p>' : ''}
+    <form id="wlForm"><label>Зачем нужны ссылки</label><textarea name="reason" maxlength="500" required></textarea>
+    <div class="err"></div><div class="actions"><button class="primary" type="submit">Подать заявку</button></div></form>`;
+
+  const postsList = [
+    ...act.threads.map(t => `<div class="reply"><div class="meta">Тема · ${fmt(t.created)}${STATUS[t.status] ? ' · ' + STATUS[t.status] : ''}</div><b>${esc(t.title)}</b></div>`),
+    ...act.replies.map(r => `<div class="reply"><div class="meta">Ответ · ${fmt(r.created)}${STATUS[r.status] ? ' · ' + STATUS[r.status] : ''}</div><div class="body">${esc(r.body)}</div></div>`),
+  ].join('') || '<p class="muted">Сообщений пока нет.</p>';
+
+  return `<h1>Профиль</h1>
+  <div class="card">
+    <p>Логин: <b>${esc(me.login)}</b>${me.role !== 'user' ? ` · роль: ${esc(me.role)}` : ''}</p>
+    <p>Ник: ${me.nick ? `<b>${esc(me.nick)}</b>` : '<span class="muted">не занят</span>'}</p>
+    ${me.banned ? `<p class="err">Аккаунт заблокирован до: ${until(me.ban_until)}</p>` : ''}
+    ${me.muted ? `<p class="err">Писать запрещено до: ${until(me.mute_until)}</p>` : ''}
+    <form id="nickForm">
+      <label>${me.nick ? 'Сменить ник' : 'Занять ник'} (3–20: буквы, цифры, _ и -)</label>
+      <input name="nick" value="${esc(me.nick || '')}" maxlength="20" required>
+      <div class="err"></div>
+      <div class="actions">
+        ${me.nick ? '<button type="button" data-act="release">Освободить ник</button>' : ''}
+        <button class="primary" type="submit">Сохранить</button>
+      </div>
+    </form>
+  </div>
+
+  <div class="card"><h3>Whitelist ссылок</h3>${wlBlock}</div>
+
+  ${act.sanctions.length ? `<div class="card"><h3>Решения модерации</h3>
+    ${act.sanctions.map(s => `<div class="reply"><div class="meta">${fmt(s.created)} · ${esc(s.kind)} · до: ${until(s.until)}</div>${esc(s.reason)}</div>`).join('')}
+  </div>` : ''}
+
+  ${appealOpts.length ? `<div class="card"><h3>Обжаловать решение</h3>
+    <form id="appealForm">
+      <label>Что обжалуете</label><select name="ref">${appealOpts.join('')}</select>
+      <label>Объяснение</label><textarea name="text" maxlength="1000" required></textarea>
+      <div class="err"></div><div class="actions"><button class="primary" type="submit">Отправить</button></div>
+    </form>
+    ${act.appeals.map(a => `<div class="reply"><div class="meta">${fmt(a.created)} · ${esc(a.status)}</div>${esc(a.text)}</div>`).join('')}
+  </div>` : ''}
+
+  <h3>Мои сообщения</h3>
+  ${postsList}
+  <div class="actions"><button data-act="logout">Выйти</button></div>`;
+}
+
+async function viewMod(tab, arg2) {
+  const keyForm = `<h1>Панель модерации</h1>
+    <form id="keyForm" class="card"><label>Ключ панели</label>
+      <input type="password" name="key" required><div class="err"></div>
+      <div class="actions"><button class="primary" type="submit">Открыть</button></div></form>`;
+  if (!adminKey) return keyForm;
+  try {
+    const nav = `<nav class="mtabs">${MOD_TABS.map(([k, v]) =>
+      `<a href="#/mod/${k}" class="${tab === k ? 'active' : ''}">${v}</a>`).join('')}</nav>`;
+    return `<h1>Панель модерации</h1>${nav}${await modTab(tab, arg2)}`;
+  } catch (e) {
+    if (e.code === 'admin_key') { adminKey = ''; return `<p class="err">${esc(e.message)}</p>${keyForm}`; }
+    throw e;
+  }
+}
+
+const postCard = (p, kind, extraActions = '') => `<div class="card">
+  <div class="meta">${kind === 'thread' ? 'Тема' : 'Ответ'} · ${esc(p.author_login || p.author || '?')} · ${fmt(p.created)} · ${esc(p.status || '')}</div>
+  ${p.title ? `<h3>${esc(p.title)}</h3>` : ''}
+  <div class="body">${esc(p.body)}</div>
+  <div class="actions">
+    <button data-mod="post" data-kind="${kind}" data-id="${esc(p.id)}" data-action="approve">Одобрить</button>
+    <button data-mod="post" data-kind="${kind}" data-id="${esc(p.id)}" data-action="hide">Скрыть</button>
+    <button data-mod="post" data-kind="${kind}" data-id="${esc(p.id)}" data-action="delete">Удалить</button>
+    ${extraActions}
+  </div></div>`;
+
+async function modTab(tab, arg2) {
+  switch (tab) {
+    case 'queue': {
+      const q = await api('GET', '/mod/queue', undefined, { admin: true });
+      const items = [...q.threads.map(p => [p, 'thread']), ...q.replies.map(p => [p, 'reply'])];
+      return items.map(([p, k]) => postCard(p, k)).join('') || '<p class="muted">Очередь пуста.</p>';
+    }
+    case 'reports': {
+      const rs = await api('GET', '/mod/reports', undefined, { admin: true });
+      return rs.map(r => {
+        const t = r.target;
+        const body = t ? postCard({ id: r.target_id, title: t.title, body: t.body, status: t.status, author: t.author }, r.kind,
+          `<button data-mod="report" data-id="${r.id}" data-decision="dismiss">Отклонить жалобу</button>`)
+          : `<div class="card"><p class="muted">Сообщение удалено.</p>
+             <button data-mod="report" data-id="${r.id}" data-decision="dismiss">Закрыть жалобу</button></div>`;
+        return `<div class="card"><div class="meta">Жалоба от ${esc(r.reporter)} · ${fmt(r.created)}</div><p>${esc(r.reason)}</p></div>${body}`;
+      }).join('') || '<p class="muted">Открытых жалоб нет.</p>';
+    }
+    case 'whitelist': {
+      const rs = await api('GET', '/mod/whitelist', undefined, { admin: true });
+      return rs.map(r => `<div class="card"><div class="meta">${esc(r.login)} · ${fmt(r.created)}</div><p>${esc(r.reason)}</p>
+        <div class="actions">
+          <button class="primary" data-mod="wl" data-id="${r.id}" data-decision="approve">Одобрить</button>
+          <button data-mod="wl" data-id="${r.id}" data-decision="reject">Отклонить</button>
+        </div></div>`).join('') || '<p class="muted">Заявок нет.</p>';
+    }
+    case 'appeals': {
+      const rs = await api('GET', '/mod/appeals', undefined, { admin: true });
+      return rs.map(a => `<div class="card"><div class="meta">${esc(a.login)} · ${fmt(a.created)} · ${esc(a.ref)}</div><p>${esc(a.text)}</p>
+        <div class="actions">
+          <button class="primary" data-mod="appeal" data-id="${a.id}" data-decision="accept">Удовлетворить</button>
+          <button data-mod="appeal" data-id="${a.id}" data-decision="reject">Отклонить</button>
+        </div></div>`).join('') || '<p class="muted">Обжалований нет.</p>';
+    }
+    case 'audit': {
+      const rs = await api('GET', '/mod/audit', undefined, { admin: true });
+      return rs.map(a => `<div class="reply"><div class="meta">${fmt(a.created)} · ${esc(a.actor || 'система')}</div>
+        <b>${esc(a.action)}</b> → ${esc(a.target)}</div>`).join('') || '<p class="muted">Журнал пуст.</p>';
+    }
+    case 'users': {
+      const search = `<form id="userForm" class="card"><label>Логин пользователя</label>
+        <input name="login" required><div class="err"></div>
+        <div class="actions"><button class="primary" type="submit">Открыть</button></div></form>`;
+      if (!arg2) return search;
+      const u = await api('GET', `/mod/users/${encodeURIComponent(arg2)}`, undefined, { admin: true });
+      return `${search}<div class="card"><h3>${esc(u.login)} · ${esc(u.role)}</h3>
+        <p class="muted">Ссылки: ${u.links_allowed ? 'разрешены' : 'запрещены'} · мут до: ${until(u.mute_until)} · бан до: ${until(u.ban_until)}</p>
+        <form id="sanctionForm" data-login="${esc(u.login)}">
+          <label>Действие</label>
+          <select name="kind">
+            <option value="mute">Мут</option><option value="ban">Бан</option>
+            <option value="unmute">Снять мут</option><option value="unban">Снять бан</option>
+          </select>
+          <label>Часы (0 = бессрочно)</label><input name="hours" type="number" min="0" value="24">
+          <label>Причина</label><input name="reason" maxlength="300">
+          <div class="err"></div>
+          <div class="actions"><button class="primary" type="submit">Применить</button></div>
+        </form>
+        <div class="actions">
+          <button data-mod="links" data-login="${esc(u.login)}" data-allow="${u.links_allowed ? 0 : 1}">
+            ${u.links_allowed ? 'Отозвать ссылки' : 'Разрешить ссылки'}</button>
+          ${me.role === 'owner' && u.role !== 'owner'
+            ? `<button data-mod="role" data-login="${esc(u.login)}" data-role="${u.role === 'mod' ? 'user' : 'mod'}">
+                ${u.role === 'mod' ? 'Снять модератора' : 'Назначить модератором'}</button>` : ''}
+        </div>
+        <h3>История санкций</h3>
+        ${u.sanctions.map(s => `<div class="reply"><div class="meta">${fmt(s.created)} · ${esc(s.kind)} · до: ${until(s.until)}</div>${esc(s.reason)}</div>`).join('') || '<p class="muted">Санкций нет.</p>'}
+      </div>`;
+    }
+  }
+  return '';
+}
+
+async function route() {
+  const seq = ++routeSeq;
+  const r = parseRoute();
+  if (!r.name) { location.hash = '#/s/b'; return; }
+  try {
+    me = await api('GET', '/me');
+    let html;
+    switch (r.name) {
+      case 'rules':   html = viewRules(); break;
+      case 'popular': html = await viewList('Популярное', null, 'replies'); break;
+      case 'fresh':   html = await viewList('Свежее', null, 'new'); break;
+      case 's': {
+        const b = BOARDS.find(x => x.id === r.arg);
+        html = b ? await viewList(esc(b.name), b.id, 'new') : '<p>Такого раздела нет.</p>';
+        break;
+      }
+      case 't':       html = await viewThread(r.arg); break;
+      case 'profile': html = await viewProfile(); break;
+      case 'search':  html = await viewSearch(); break;
+      case 'mod':     html = await viewMod(r.arg || 'queue', r.arg2); break;
+      default:        html = '<p>Страница не найдена.</p>';
+    }
+    if (seq !== routeSeq) return;
+    $('#app').innerHTML = (flash ? `<p class="notice">${esc(flash)}</p>` : '') + html;
+    flash = '';
+    if (r.name === 'search') $('#q').addEventListener('input', e => searchResults(e.target.value));
+  } catch (e) {
+    if (seq === routeSeq) $('#app').innerHTML = `<p class="err">${esc(e.message)}</p>`;
+  }
+  markActive(r);
+}
+
+function markActive(r) {
+  const tab = { s: 'sections', t: 'sections', rules: 'sections', popular: 'sections',
+                fresh: 'fresh', profile: 'profile', search: 'search' }[r.name];
+  document.querySelectorAll('nav.tabs a').forEach(a => a.classList.toggle('active', a.dataset.tab === tab));
+  const h = location.hash || '#/s/b';
+  document.querySelectorAll('aside a').forEach(a => a.classList.toggle('active', a.getAttribute('href') === h));
+}
+
+/* ---------- модалка новой темы ---------- */
+function openNew(board) {
+  const dlg = $('#dlg');
+  dlg.innerHTML = `<form id="newForm">
+    <h2>Новая тема</h2>
+    <label>Раздел</label>
+    <select name="section">${BOARDS.map(b =>
+      `<option value="${b.id}" ${b.id === board ? 'selected' : ''}>${esc(b.name)}</option>`).join('')}</select>
+    <label>Заголовок</label><input name="title" maxlength="120" required>
+    <label>Текст</label><textarea name="body" maxlength="10000" required></textarea>
+    ${HP}${authorSelect()}
+    <div class="err"></div>
+    <div class="actions">
+      <button type="button" data-act="close">Отмена</button>
+      <button class="primary" type="submit">Опубликовать</button>
+    </div>
+  </form>`;
+  dlg.showModal();
+  dlg.querySelector('input[name="title"]').focus();
+}
+
+/* ---------- обработчики форм ---------- */
+const bodyOf = d => ({ ...d, as_nick: d.as_nick === '1' });
+
+const handlers = {
+  async newForm(f, d) {
+    const r = await api('POST', '/threads', { section: d.section, title: d.title, body: d.body, as_nick: d.as_nick === '1' });
+    f.closest('dialog').close();
+    if (r.status === 'queued') flash = 'Тема отправлена на проверку модераторам. Она появится после одобрения.';
+    return r.id ? `#/t/${r.id}` : null;
+  },
+  async replyForm(f, d) {
+    const r = await api('POST', `/threads/${encodeURIComponent(f.dataset.tid)}/replies`, bodyOf(d));
+    if (r.status === 'queued') flash = 'Ответ отправлен на проверку.';
+    return null;
+  },
+  async editForm(f, d) {
+    const kind = f.dataset.kind;
+    const url = kind === 'thread' ? `/threads/${f.dataset.id}` : `/replies/${f.dataset.id}`;
+    await api('PATCH', url, kind === 'thread' ? { title: d.title, body: d.body } : { body: d.body });
+    editing = null;
+    return null;
+  },
+  async loginForm(f, d) { me = await api('POST', '/auth/login', { login: d.login, password: d.password }); },
+  async regForm(f, d) {
+    if (d.password !== d.password2) throw new Error('Пароли не совпадают.');
+    me = await api('POST', '/auth/register', { login: d.login, password: d.password });
+  },
+  async nickForm(f, d) { await api('POST', '/me/nick', { nick: d.nick }); },
+  async wlForm(f, d) { await api('POST', '/whitelist', { reason: d.reason }); flash = 'Заявка отправлена.'; },
+  async appealForm(f, d) { await api('POST', '/appeals', { ref: d.ref, text: d.text }); flash = 'Обжалование отправлено.'; },
+  async keyForm(f, d) { adminKey = d.key; },
+  async userForm(f, d) { return `#/mod/users/${encodeURIComponent(d.login)}`; },
+  async sanctionForm(f, d) {
+    await api('POST', `/mod/users/${encodeURIComponent(f.dataset.login)}/sanction`,
+      { kind: d.kind, hours: Number(d.hours), reason: d.reason }, { admin: true });
+  },
+};
+
+/* ---------- события ---------- */
+document.addEventListener('click', async e => {
+  const el = e.target.closest('[data-act],[data-mod]');
+  if (!el) return;
+  try {
+    const d = el.dataset;
+    if (d.mod) return await modAction(el);
+    switch (d.act) {
+      case 'new':         return openNew(parseRoute().name === 's' ? parseRoute().arg : 'b');
+      case 'close':       return el.closest('dialog').close();
+      case 'theme':       return toggleTheme();
+      case 'logout':      await api('POST', '/auth/logout', {}); me = { login: null }; flash = ''; break;
+      case 'release':     await api('DELETE', '/me/nick'); break;
+      case 'edit':        editing = `${d.kind}:${d.id}`; break;
+      case 'cancel-edit': editing = null; break;
+      case 'del': {
+        if (!confirm('Удалить сообщение?')) return;
+        await api('DELETE', d.kind === 'thread' ? `/threads/${d.id}` : `/replies/${d.id}`);
+        if (d.kind === 'thread') { location.hash = '#/fresh'; return; }
+        break;
+      }
+      case 'report': {
+        const reason = prompt('Опишите причину жалобы');
+        if (!reason || !reason.trim()) return;
+        await api('POST', '/reports', { kind: d.kind, id: d.id, reason });
+        flash = 'Жалоба отправлена модераторам.';
+        break;
+      }
+      default: return;
+    }
+    route();
+  } catch (err) {
+    alert(err.message);
+  }
+});
+
+async function modAction(el) {
+  const d = el.dataset;
+  const opts = { admin: true };
+  if (d.mod === 'post')   await api('POST', `/mod/posts/${d.kind}/${d.id}`, { action: d.action }, opts);
+  if (d.mod === 'report') await api('POST', `/mod/reports/${d.id}`, { decision: d.decision }, opts);
+  if (d.mod === 'wl')     await api('POST', `/mod/whitelist/${d.id}`, { decision: d.decision }, opts);
+  if (d.mod === 'appeal') await api('POST', `/mod/appeals/${d.id}`, { decision: d.decision }, opts);
+  if (d.mod === 'links')  await api('POST', `/mod/users/${encodeURIComponent(d.login)}/links`, { allowed: d.allow === '1' }, opts);
+  if (d.mod === 'role')   await api('POST', `/mod/users/${encodeURIComponent(d.login)}/role`, { role: d.role }, opts);
+  route();
+}
+
+document.addEventListener('change', e => {
+  if (e.target.matches('[data-sort]')) {
+    sort = e.target.value;
+    route();
+  }
+});
+
+document.addEventListener('submit', async e => {
+  e.preventDefault();
+  const f = e.target;
+  const err = f.querySelector('.err');
+  if (err) err.textContent = '';
+  const h = handlers[f.id];
+  if (!h) return;
+  try {
+    const next = await h(f, Object.fromEntries(new FormData(f)));
+    if (next && next !== location.hash) location.hash = next;
+    else route();
+  } catch (ex) {
+    if (err) err.textContent = ex.message;
+    else alert(ex.message);
+  }
+});
+
+function toggleTheme() {
+  const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+  document.documentElement.dataset.theme = next;
+  localStorage.setItem('ssh.theme', next);
+}
+
+window.addEventListener('hashchange', () => { sort = null; editing = null; route(); });
+
+/* ---------- старт ---------- */
+$('aside').innerHTML = SECTIONS.map(s => {
+  const href = s.id === 'rules' ? '#/rules' : s.id === 'popular' ? '#/popular' : `#/s/${s.id}`;
+  return `<a href="${href}">${svg(s.icon)}<span>${esc(s.name)}</span></a>`;
+}).join('');
+
+initConfig().finally(route);
+})();
+</script>
+</body>
+</html>
